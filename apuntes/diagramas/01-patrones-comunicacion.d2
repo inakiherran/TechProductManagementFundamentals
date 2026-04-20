@@ -1,0 +1,118 @@
+# ============================================================
+# Cap 1 — Patrones de Comunicación
+# Render: d2 --theme 200 --layout elk 01-patrones-comunicacion.d2 01-patrones-comunicacion.svg
+# ============================================================
+
+direction: right
+
+# ── 1. REQUEST-RESPONSE ──
+
+rr: "Request-Response" {
+  direction: down
+
+  c: Cliente
+  s: Servidor
+
+  c -> s: "GET /api/users/42"
+  s -> c: "200 OK + JSON"
+
+  uso: |md
+    **El 90% de operaciones**
+    CRUD, formularios, consultas
+    ✅ Simple, stateless
+    ❌ Bloqueante si tarda
+  | {
+    shape: text
+    style.font-size: 13
+  }
+}
+
+# ── 2. WEBSOCKET / SSE ──
+
+ws: "WebSocket / SSE" {
+  direction: down
+
+  c: Cliente
+  s: Servidor
+
+  c <-> s: "conexión persistente\nbidireccional"
+
+  uso: |md
+    **Tiempo real**
+    Chat, dashboards, cotizaciones
+    ✅ Push inmediato
+    ❌ Complejidad + estado en servidor
+  | {
+    shape: text
+    style.font-size: 13
+  }
+}
+
+# ── 3. ASYNC + WORKERS ──
+
+async: "Async + Workers" {
+  direction: down
+
+  c: Cliente
+  api: API
+  q: Cola {
+    shape: queue
+  }
+  w: Worker
+
+  c -> api: "POST /reports"
+  api -> c: "202 Accepted"
+  api -> q: "encola trabajo"
+  q -> w: "procesa en background"
+
+  uso: |md
+    **Operaciones pesadas (>5s)**
+    PDFs, vídeo, emails masivos
+    ✅ No bloquea al usuario
+    ❌ UX requiere estado "procesando"
+  | {
+    shape: text
+    style.font-size: 13
+  }
+}
+
+# ── 4. PUB/SUB ──
+
+ps: "Pub/Sub" {
+  direction: down
+
+  pub: "Svc Usuarios"
+  bus: "Event Bus" {
+    shape: queue
+  }
+  s1: "Svc Email"
+  s2: "Svc Analytics"
+  s3: "Svc Onboarding"
+
+  pub -> bus: "usuario.creado"
+  bus -> s1
+  bus -> s2
+  bus -> s3
+
+  uso: |md
+    **Múltiples reactores**
+    Servicios desacoplados
+    ✅ Extensible sin tocar el emisor
+    ❌ Trazabilidad más difícil
+  | {
+    shape: text
+    style.font-size: 13
+  }
+}
+
+# ── NOTA GLOBAL ──
+
+nota: |md
+  💡 **Conviven en la misma app.** No se elige uno.
+  Un solo feature puede combinar: REST + Cola + WebSocket.
+  La decisión es **por operación**, no global.
+| {
+  shape: text
+  near: bottom-left
+  style.font-size: 14
+}

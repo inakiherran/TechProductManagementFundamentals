@@ -1,0 +1,167 @@
+# ============================================================
+# Cap 1 — El Viaje del Request
+# Render: d2 --theme 200 --layout elk 01-viaje-request.d2 01-viaje-request.svg
+# ============================================================
+
+direction: down
+
+# ── ACTOR ──
+
+usuario: Usuario {
+  shape: person
+}
+
+# ── RED: resolución + conexión ──
+
+dns: "1 · DNS — Resolución de nombre" {
+  tooltip: |md
+    **tuapp.com → 93.184.216.34**
+    Cadena de cachés: navegador → OS → resolver ISP → autoritativo
+    TTL define cuánto se cachea cada respuesta
+  |
+}
+
+tcp: "2 · TCP — Three-way Handshake" {
+  tooltip: |md
+    **SYN → SYN-ACK → ACK**
+    3 viajes de ida y vuelta antes de enviar un byte
+    Madrid → Virginia ≈ 120ms solo para establecer conexión
+  |
+}
+
+tls: "3 · TLS — Cifrado HTTPS"
+
+http_req: "4 · HTTP Request" {
+  tooltip: |md
+    **GET /api/users/42 HTTP/1.1**
+    Host: tuapp.com
+    Authorization: Bearer eyJhb...
+    Accept: application/json
+  |
+}
+
+# ── SERVIDOR ──
+
+servidor: "Servidor" {
+
+  web_server: "5 · Web Server (Nginx / Uvicorn / Express)" {
+    tooltip: |md
+      Modelos de ejecución:
+      • Proceso por request (Apache prefork) — simple, mucha RAM
+      • Hilo por request (Java) — eficiente, riesgo concurrencia
+      • Event loop (Node.js, asyncio) — miles de conexiones, no bloquear
+    |
+  }
+
+  middlewares: "6 · Cadena de Middlewares" {
+    direction: right
+    log: Log
+    authn: AuthN
+    authz: AuthZ
+    valid: Validación
+    rate: Rate Limit
+    log -> authn -> authz -> valid -> rate
+  }
+
+  router: "7 · Router" {
+    tooltip: |md
+      **Tabla de correspondencia**
+      GET /api/users/{id} → obtener_usuario(42)
+      Extrae path params y query params
+    |
+  }
+
+  capas: "8 · Capas de aplicación" {
+    direction: right
+
+    controller: "Controller\n(HTTP ↔ dominio)" {
+      tooltip: "Recibe request HTTP, traduce datos, llama al service. NO tiene lógica de negocio."
+    }
+
+    service: "Service\n(reglas de negocio)" {
+      tooltip: "Lógica pura: 'admin ve todo', 'pedido < 10k€'. No sabe de HTTP ni de SQL."
+    }
+
+    repository: "Repository\n(queries SQL/NoSQL)" {
+      tooltip: "Habla con la base de datos. No sabe POR QUÉ se hacen las queries."
+    }
+
+    controller -> service -> repository
+  }
+
+  web_server -> middlewares
+  middlewares -> router: "pasa filtros ✓"
+  router -> capas
+}
+
+# ── DATOS ──
+
+db: "9 · Base de datos" {
+  shape: cylinder
+  tooltip: |md
+    **SELECT * FROM users WHERE id = 42**
+    Acceso vía connection pool (recurso finito)
+    Pool lleno + queries lentas = timeout en cascada
+  |
+}
+
+# ── RESPUESTA ──
+
+response: "10 · HTTP Response — 200 OK" {
+  tooltip: |md
+    **Camino de vuelta:**
+    Service → Controller (serializa JSON)
+    → middlewares de salida (headers seguridad, compresión)
+    → TCP → red → cliente → deserializa → pantalla
+  |
+}
+
+pantalla: "Datos en pantalla ✓" {
+  style.bold: true
+}
+
+# ── FLUJO PRINCIPAL ──
+
+usuario -> dns: "escribe tuapp.com"
+dns -> tcp: "IP resuelta"
+tcp -> tls
+tls -> http_req
+http_req -> servidor.web_server: "llega al puerto 443"
+
+servidor.capas.repository -> db: "connection pool"
+db -> servidor.capas.repository: "filas / documentos"
+
+servidor.capas.controller -> response: "serializa JSON"
+response -> pantalla
+pantalla -> usuario: "~200 ms después"
+
+# ── NOTAS DE RIESGO ──
+
+risk_dns: |md
+  ⚠️ **Riesgo DNS**
+  TTL largo tras migración = horas
+  apuntando al servidor viejo
+| {
+  shape: text
+  near: top-right
+  style.font-size: 13
+}
+
+risk_pool: |md
+  ⚠️ **Cuello de botella**
+  Pool de 20 conexiones + 200 requests
+  = 180 en cola → timeout
+| {
+  shape: text
+  near: bottom-right
+  style.font-size: 13
+}
+
+risk_mw: |md
+  ✋ Si un middleware rechaza,
+  el request **nunca** llega a la lógica
+| {
+  shape: text
+  near: center-right
+  style.font-size: 13
+}
